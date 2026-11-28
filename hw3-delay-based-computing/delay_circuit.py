@@ -157,9 +157,10 @@ class DelayBasedCircuit:
             settle = self.gate_settling_time(self.gates[gate],port)
             for time,_ in data:
                 value = math.floor((time-settle)/segment)
+                # print(time, settle, segment, value)
                 if value > n_segments:
                     value = "inf"
-                if value < 0:
+                elif value < 0:
                     value = "invalid (neg)"
                 
                 output_trace.append((name, value, settle , segment, time, time-settle))

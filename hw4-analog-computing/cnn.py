@@ -15,6 +15,23 @@ from PIL import Image
 import seaborn as sns
 
 
+# Q6: set True to use a centered sigmoid instead of hard clip saturation
+USE_SIGMOID = False
+SIGMOID_K = 2.0  # larger => closer to hard clip; smaller => softer
+
+# Q7: multiply diffeqs RHS by this factor (1 = original; 10 = Q7)
+RHS_SCALE = 10.0
+
+
+def sat(x, k=SIGMOID_K):
+    """Saturating nonlinearity in (-1, 1), centered at 0 like clip(x, -1, 1).
+
+    Uses tanh(k*x) == 2*sigmoid(2*k*x) - 1, i.e. a centered sigmoid with
+    smoother edges than np.clip.
+    """
+    if USE_SIGMOID:
+        return np.tanh(k * np.asarray(x, dtype=float))
+    return np.clip(x, -1, 1)
 
 
 class CNNDiffeqSystem:
@@ -68,11 +85,12 @@ class CNNDiffeqSystem:
     
 
     def diffeqs(self,x,t):
+        y = sat(x)
         vecFn = np.vectorize(lambda i: 
-                             sum(np.multiply(self.A[i], np.clip(x,-1,1))) + sum(np.multiply(self.B[i],self.U)) + self.Z[i] - x[i])
+                             sum(np.multiply(self.A[i], y)) + sum(np.multiply(self.B[i],self.U)) + self.Z[i] - x[i])
         
         dx = vecFn(np.arange(self.n*self.m))
-        return dx
+        return RHS_SCALE * dx
 
     def run(self, time, npts=100):
         def ddt(time, x):
@@ -96,7 +114,7 @@ class CNNDiffeqSystem:
             sns.heatmap(np.zeros((28, 28)), vmax=1, square=True, cbar=False)
 
         def animate(i):
-            variables=0.5*(np.clip(values[:,i],-1,1) + 1) # np.random.randint(2, size=200)
+            variables=0.5*(sat(values[:,i]) + 1) # np.random.randint(2, size=200)
             image = variables.reshape((28,28))
             #data = np.random.rand(10, 10)
             sns.heatmap(image, vmax=1.0, square=True, cbar=False)
@@ -122,10 +140,11 @@ def run_cnn():
     #instantiate CNN
     cnn = CNNDiffeqSystem(28,28)
     cnn.initVals = np.zeros(28*28)
+    # cnn.initVals = np.random.uniform(0,0.1,size=28*28)
     #set image as forcing function provided to U matrix.
     cnn.set_image(pixelData,scale=1.0)
 
-    EXERCISE = 1
+    EXERCISE = 3  # Q6: sigmoid vs clip on A2/B2/z2
     
     # instantiate parameters
     A1 = [[0,0,0],[0,2,0],[0,0,0]]
@@ -168,7 +187,12 @@ def run_cnn():
 
     # run CNN and save time-evolution to image.
     times, values = cnn.run(2)
-    cnn.render("E%d-cnn.gif" % EXERCISE, times,values)
+    suffix = ""
+    if USE_SIGMOID:
+        suffix += "-sigmoid"
+    if RHS_SCALE != 1.0:
+        suffix += "-x%d" % int(RHS_SCALE)
+    cnn.render("E%d-cnn%s.gif" % (EXERCISE, suffix), times, values)
 
 
 
